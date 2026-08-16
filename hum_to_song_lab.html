@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hum → Beat Lab</title>
+<script src="https://unpkg.com/tone@15.1.22/build/Tone.js"></script>
+<style>
+:root{--bg:#0b0d12;--card:#151922;--card2:#1c2130;--text:#f4f6fb;--muted:#9ca6bb;--accent:#9b7cff;--accent2:#4de1c1;--danger:#ff6685}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b0d12,#111525);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:980px;margin:auto;padding:24px 16px 60px}h1{font-size:34px;margin:4px 0 4px}h2{font-size:19px;margin:0 0 12px}.sub{color:var(--muted);margin-bottom:22px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.card{background:rgba(21,25,34,.94);border:1px solid #282e3d;border-radius:18px;padding:18px;box-shadow:0 12px 40px #0003}.wide{grid-column:1/-1}
+button,.file{border:0;border-radius:12px;padding:11px 15px;background:var(--accent);color:white;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+button.secondary{background:#2a3040}button.green{background:#197d69}button:disabled{opacity:.45;cursor:not-allowed}
+input[type=file]{display:none}.file{background:#2a3040}.row{display:flex;gap:9px;flex-wrap:wrap}.status{color:var(--muted);margin-top:12px;min-height:20px}
+.meter{height:8px;background:#272d3b;border-radius:9px;overflow:hidden;margin:12px 0}.bar{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.stat{background:#10141d;border-radius:12px;padding:12px}.stat b{font-size:22px;display:block}.stat span{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px;border-bottom:1px solid #292f3d}th{color:var(--muted);font-size:12px;text-transform:uppercase}
+.pill{display:inline-block;background:#282e40;border-radius:999px;padding:5px 9px;margin:3px;font-weight:700}.note{color:var(--accent2)}
+select,input[type=number]{background:#0f131c;color:white;border:1px solid #303748;border-radius:9px;padding:9px}
+small{color:var(--muted)}#wave{width:100%;height:120px;background:#0d1119;border-radius:12px;margin-top:12px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}.wide{grid-column:auto}.stats{grid-template-columns:repeat(2,1fr)}h1{font-size:28px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Hum → Beat Lab</h1>
+<div class="sub">Sing or hum the melodic/harmonic idea you hear. This turns it into a beat blueprint: tempo, key, melody, chords, bass and drums you can take into FL Studio.</div>
+
+<div class="grid">
+<section class="card wide">
+<h2>1. Give me your idea</h2>
+<div class="row">
+<label>Recording mode
+<select id="recordMode">
+<option value="melody">Melody / harmony</option>
+<option value="beatbox">Beatbox / drum rhythm</option>
+<option value="both">Both — melody + rhythm</option>
+</select></label>
+<label>Rhythm sensitivity
+<select id="rhythmSensitivity">
+<option value="low">Low — fewer hits</option>
+<option value="medium" selected>Medium — balanced</option>
+<option value="high">High — catch more hits</option>
+</select></label>
+</div>
+<div class="row" style="margin-top:10px">
+<label class="file">🎙 Record <input id="mic" type="button"></label>
+<label class="file">📁 Choose recording <input id="file" type="file" accept="audio/*"></label>
+<button id="stop" class="secondary" disabled>Stop</button>
+<button id="analyze" class="green" disabled>Analyze melody</button>
+</div>
+<div class="status" id="status">Tip: for Melody mode, sing the notes. For Beatbox mode, make the drum sounds/rhythm you hear. In Both mode, give the app your complete idea.</div>
+<div class="meter"><div class="bar" id="bar"></div></div>
+<canvas id="wave"></canvas>
+<audio id="audio" controls style="width:100%;margin-top:10px;display:none"></audio>
+</section>
+
+<section class="card">
+<h2>2. Musical read</h2>
+<div class="stats">
+<div class="stat"><b id="key">—</b><span>Key</span></div>
+<div class="stat"><b id="bpm">—</b><span>Estimated BPM</span></div>
+<div class="stat"><b id="range">—</b><span>Melody range</span></div>
+<div class="stat"><b id="notes">—</b><span>Notes found</span></div>
+</div>
+<p id="read" class="status">Analyze a recording to see what your vocal idea is doing.</p>
+</section>
+
+<section class="card">
+<h2>3. Pick the drum language</h2>
+<div class="row">
+<label>Drum type
+<select id="drumStyle">
+<option value="jersey">Jersey Club</option>
+<option value="philly">Philly / Club</option>
+<option value="trap">Trap</option>
+<option value="boom">Boom Bap</option>
+<option value="rnb">R&B</option>
+<option value="detroit">Detroit / Flint</option>
+<option value="afro">Afro / Bounce</option>
+</select></label>
+</div>
+<p><small>Pick the groove you already hear in your head. The app will use your vocal rhythm as the musical reference and build the drums around this style.</small></p>
+</section>
+
+<section class="card">
+<h2>4. Build the beat</h2>
+<div class="row">
+<label>Style
+<select id="style"><option value="rnb">R&B / soulful</option><option value="hiphop">Hip-hop</option><option value="pop">Pop</option><option value="dark">Dark / atmospheric</option></select></label>
+<label>Feel
+<select id="feel"><option value="laid">Laid-back</option><option value="straight">Straight</option><option value="bounce">Bounce</option></select></label>
+</div>
+<p><small>The generator uses your vocal idea as the musical foundation, then creates a beat underneath it. It is meant to help translate what you hear in your head into FL Studio—not replace your creative decisions.</small></p>
+<button id="build" disabled>🥁 Build beat</button>
+</section>
+
+<section class="card wide">
+<h2>5. Your beat blueprint</h2>
+<div id="songMap"><span class="status">Record or upload your melodic idea, analyze it, then build your beat.</span></div>
+<div class="row" style="margin-top:12px">
+<button id="play" disabled>▶ Play beat</button>
+<button id="midi" disabled class="secondary">⬇ Export beat MIDI</button>
+<button id="copy" disabled class="secondary">Copy note/chord map</button>
+</div>
+</section>
+
+<section class="card wide">
+<h2>6. What to put in FL Studio</h2>
+<ol>
+<li>Import the exported MIDI into FL Studio.</li>
+<li>Use the <b>Melody</b> track to see exactly what your sung idea is doing in the piano roll.</li>
+<li>Use <b>Chords</b> and <b>Bass</b> as the harmonic foundation of the beat.</li>
+<li>If you beatboxed, the <b>Drums</b> track follows your detected rhythm; swap the sounds in FL Studio while keeping the groove.</li>
+<li>Build your actual FL Studio beat around the original vocal idea.</li>
+</ol>
+</section>
+</div>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+let audioBuffer=null, recording=null, stream=null, detected=[], song=null, recorderChunks=[];
+
+$("mic").onclick=async()=>{
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    recording=new MediaRecorder(stream); recorderChunks=[];
+    recording.ondataavailable=e=>recorderChunks.push(e.data);
+    recording.onstop=async()=>{
+      const blob=new Blob(recorderChunks,{type:recording.mimeType||"audio/webm"});
+      $("audio").src=URL.createObjectURL(blob);$("audio").style.display="block";
+      audioBuffer=await decodeBlob(blob); $("analyze").disabled=false;
+      $("status").textContent="Recording captured. Ready to analyze.";
+      stream.getTracks().forEach(t=>t.stop());
+    };
+    recording.start();$("stop").disabled=false;$("status").textContent="Recording… sing your idea.";
+  }catch(e){$("status").textContent="Microphone access failed. Use Choose recording instead."}
+};
+$("stop").onclick=()=>{if(recording&&recording.state!=="inactive")recording.stop();$("stop").disabled=true};
+$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;audioBuffer=await decodeBlob(f);$("audio").src=URL.createObjectURL(f);$("audio").style.display="block";$("analyze").disabled=false;$("status").textContent="File loaded. Ready to analyze."};
+async function decodeBlob(blob){return await new AudioContext().decodeAudioData(await blob.arrayBuffer())}
+
+function freqToMidi(f){return 69+12*Math.log2(f/440)}
+function midiName(n){const names=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];return names[((Math.round(n)%12)+12)%12]+(Math.floor(Math.round(n)/12)-1)}
+function detectPitch(buf,start,size,sr){
+  let x=buf.subarray(start,Math.min(start+size,buf.length)), rms=0;
+  for(let i=0;i<x.length;i++)rms+=x[i]*x[i]; rms=Math.sqrt(rms/x.length);
+  if(rms<0.012)return null;
+  let minLag=Math.floor(sr/900),maxLag=Math.min(Math.floor(sr/70),x.length-2),best=-1,bestLag=0;
+  for(let lag=minLag;lag<=maxLag;lag++){
+    let sum=0,energy=0;
+    for(let i=0;i<x.length-lag;i++){sum+=x[i]*x[i+lag];energy+=x[i]*x[i]}
+    let c=sum/(Math.sqrt(energy*(energy+1e-12))+1e-12);
+    if(c>best){best=c;bestLag=lag}
+  }
+  if(best<0.68||!bestLag)return null;
+  return sr/bestLag;
+}
+
+function detectRhythm(buf,sr){
+  const frame=Math.floor(sr*.025), hop=Math.floor(sr*.0125);
+  let energy=[], times=[];
+  for(let i=0;i+frame<buf.length;i+=hop){
+    let sum=0,abs=0;
+    for(let j=0;j<frame;j++){let v=buf[i+j];sum+=v*v;abs+=Math.abs(v)}
+    energy.push(Math.sqrt(sum/frame)); times.push(i/sr);
+  }
+  if(!energy.length)return [];
+  const sensitivity=$("rhythmSensitivity")?.value||"medium";
+  const mult={low:2.2,medium:1.7,high:1.35}[sensitivity];
+  const sorted=[...energy].sort((a,b)=>a-b);
+  const base=sorted[Math.floor(sorted.length*.55)]||.01;
+  const threshold=Math.max(.012,base*mult);
+  let hits=[];
+  for(let i=2;i<energy.length-2;i++){
+    if(energy[i]>threshold &&
+       energy[i]>=energy[i-1] && energy[i]>=energy[i+1] &&
+       energy[i]>=energy[i-2]*.95 && energy[i]>=energy[i+2]*.95){
+      if(!hits.length || times[i]-hits[hits.length-1].t>.075)
+        hits.push({t:times[i],strength:Math.min(1,energy[i]/(threshold*2))});
+    }
+  }
+  // Remove isolated very weak noise bursts.
+  return hits.filter((h,i)=>h.strength>.12 && (i===0 || h.t-hits[i-1].t>.06));
+}
+
+function classifyDrumHit(strength,position){
+  // Simple velocity-based starting classification.
+  if(strength>.72) return {note:36,kind:"kick"};
+  if(position%4===2 || strength>.52) return {note:38,kind:"snare"};
+  return {note:42,kind:"hat"};
+}
+
+function analyze(){
+  if(!audioBuffer)return;
+  const ch=audioBuffer.getChannelData(0),sr=audioBuffer.sampleRate,step=Math.floor(sr*.035),size=Math.floor(sr*.07);
+  let raw=[];
+  for(let i=0;i<ch.length-size;i+=step){let f=detectPitch(ch,i,size,sr);raw.push({t:i/sr,f,m:f?Math.round(freqToMidi(f)):null})}
+  let valid=raw.filter(x=>x.m!==null);
+  if(!valid.length){$("status").textContent="I couldn't find a stable sung pitch. Try a cleaner recording with less background music.";return}
+  // Median-like smoothing and note runs.
+  for(let i=1;i<valid.length-1;i++){let a=valid[i-1].m,b=valid[i].m,c=valid[i+1].m;if(Math.abs(b-a)>5&&Math.abs(c-b)>5)valid[i].m=Math.round((a+c)/2)}
+  let runs=[],cur=null;
+  for(const p of raw){
+    if(p.m===null){if(cur){runs.push(cur);cur=null}continue}
+    if(!cur||Math.abs(p.m-cur.m)>1){if(cur)runs.push(cur);cur={m:p.m,start:p.t,end:p.t+step/sr}}
+    else cur.end=p.t+step/sr;
+  } if(cur)runs.push(cur);
+  runs=runs.filter(r=>r.end-r.start>=.08);
+  // Quantize to semitones and merge quick repeats.
+  detected=runs.map(r=>({m:r.m,start:r.start,dur:r.end-r.start}));
+  const rhythmHits=detectRhythm(ch,sr);
+  const recordMode=$("recordMode")?.value||"melody";
+  const hist=Array(12).fill(0); detected.forEach(n=>hist[((n.m%12)+12)%12]+=n.dur);
+  const scales={
+    C:[0,2,4,5,7,9,11],D:[2,4,6,7,9,11,1],E:[4,6,8,9,11,1,3],F:[5,7,9,10,0,2,4],
+    G:[7,9,11,0,2,4,6],A:[9,11,1,2,4,6,8],B:[11,1,3,4,6,8,10]
+  };
+  const names=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+  let best={score:-1,key:"C"};
+  for(let k=0;k<12;k++){let score=0;for(const d of [0,2,4,5,7,9,11])score+=hist[(k+d)%12];if(score>best.score)best={score,key:names[k]}}
+  const root=names.indexOf(best.key), min=Math.min(...detected.map(n=>n.m)),max=Math.max(...detected.map(n=>n.m));
+  const duration=audioBuffer.duration;
+  const onsets=detected.map(n=>n.start);let ibis=[];for(let i=1;i<onsets.length;i++){let d=onsets[i]-onsets[i-1];if(d>.12&&d<1.5)ibis.push(d)}
+  let med=ibis.sort((a,b)=>a-b)[Math.floor(ibis.length/2)]||.5;let bpm=Math.round(60/med);bpm=Math.max(60,Math.min(160,bpm));
+  $("key").textContent=best.key+" major";$("bpm").textContent=bpm;$("range").textContent=midiName(min)+"–"+midiName(max);$("notes").textContent=detected.length;
+  const rhythmText=recordMode==="melody"
+    ? `I also found ${rhythmHits.length} rhythmic attacks that can help place the groove.`
+    : `I found ${rhythmHits.length} rhythmic hits to use as the drum-groove reference.`;
+  $("read").innerHTML=`I hear a <span class="note">${best.key}-centered</span> idea with ${detected.length} usable note events. ${rhythmText} The beat generator will use your chosen drum language and your recorded rhythm together.`;
+  window.detectedRhythm=rhythmHits;
+  window.recordMode=recordMode;
+  $("build").disabled=false; drawWave(ch);
+}
+$("analyze").onclick=analyze;
+
+function drawWave(ch){
+ const c=$("wave"),ctx=c.getContext("2d"),w=c.width=c.clientWidth*devicePixelRatio,h=c.height=c.clientHeight*devicePixelRatio;ctx.clearRect(0,0,w,h);ctx.beginPath();
+ const stride=Math.max(1,Math.floor(ch.length/w));for(let x=0;x<w;x++){let s=0;for(let j=0;j<stride;j++)s+=Math.abs(ch[x*stride+j]||0);let y=h/2-(s/stride)*h*.8;x?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.strokeStyle="#9b7cff";ctx.stroke();
+}
+
+const chordSets={
+  rnb:[["I","maj7"],["vi","min7"],["IV","maj7"],["V","7"]],
+  hiphop:[["i","min7"],["VI","maj7"],["III","maj7"],["VII","7"]],
+  pop:[["I","maj"],["V","maj"],["vi","min"],["IV","maj"]],
+  dark:[["i","min"],["VI","maj"],["III","maj"],["VII","maj"]]
+};
+function romanToDegree(r){return {I:0,ii:2,iii:4,IV:5,V:7,vi:9,vii:11,i:0,VI:8,III:3,VII:10}[r]}
+function buildSong(){
+ const key=$("key").textContent.split(" ")[0],
+ root=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"].indexOf(key),
+ style=$("style").value,
+ drumStyle=$("drumStyle").value;
+ const prog=chordSets[style], total=Math.max(8,audioBuffer.duration), bpm=Number($("bpm").textContent)||100, beat=60/bpm;
+ let chords=[];
+ const bar=4*beat;
+ for(let t=0,i=0;t<total;t+=bar,i++){
+   let p=prog[i%prog.length],deg=romanToDegree(p[0]),quality=p[1],r=root+deg;
+   let third=(quality.includes("min")?3:4),fifth=7;
+   let notes=[r+48,r+48+third,r+48+fifth];
+   if(quality.includes("7"))notes.push(r+48+10);
+   if(quality.includes("maj7"))notes.push(r+48+11);
+   chords.push({t,dur:bar,root:r%12,notes,quality,roman:p[0]});
+ }
+ const melody=detected.map(n=>({t:n.start,dur:Math.max(.06,n.dur),m:n.m+12}));
+ const rawRhythm=window.detectedRhythm||[];
+ const beatHits=rawRhythm.map((h,i)=>({
+   t:h.t,dur:.055,
+   note: classifyDrumHit(h.strength,i).note,
+   vel: Math.round(45+h.strength*82)
+ }));
+ const bass=chords.flatMap(c=>[
+   {t:c.t,dur:beat*2,m:c.root+36},
+   {t:c.t+beat*2,dur:beat*2,m:c.root+36}
+ ]);
+ song={bpm,chords,melody,bass,beatHits,key,style,drumStyle,total,recordMode:window.recordMode||"melody"};
+
+ const drumNames={
+   jersey:"Jersey Club",
+   philly:"Philly / Club",
+   trap:"Trap",
+   boom:"Boom Bap",
+   rnb:"R&B",
+   detroit:"Detroit / Flint",
+   afro:"Afro / Bounce"
+ };
+
+ $("songMap").innerHTML=`<p>
+ <span class="pill">Key: ${key}</span>
+ <span class="pill">BPM: ${bpm}</span>
+ <span class="pill">Music: ${style}</span>
+ <span class="pill">Drums: ${drumNames[drumStyle]}</span>
+ <span class="pill">Rhythm hits: ${beatHits.length}</span>
+ </p>
+ <table><thead><tr><th>Beat layer</th><th>What it does</th><th>Starting idea</th></tr></thead><tbody>
+ <tr><td>Melody</td><td>Your sung idea</td><td>${detected.length} detected notes</td></tr>
+ <tr><td>Chords</td><td>Harmonic bed</td><td>${chords.slice(0,4).map(c=>c.roman+" "+c.quality).join(" → ")}</td></tr>
+ <tr><td>Bass</td><td>Locks to the harmony</td><td>Root-note groove</td></tr>
+ <tr><td>Drums</td><td>Creates the pocket</td><td>${drumNames[drumStyle]} pattern</td></tr>
+ </tbody></table>
+ <p class="status">The important part: the drum preset controls the <b>rhythmic language</b>, while your recording controls the musical idea.</p>`;
+
+ $("play").disabled=false;
+ $("midi").disabled=false;
+ $("copy").disabled=false;
+}
+$("build").onclick=buildSong;
+
+async function playSketch(){
+ if(!song)return;
+ await Tone.start();
+ Tone.getTransport().stop();
+ Tone.getTransport().cancel();
+
+ const synth=new Tone.PolySynth(Tone.Synth,{
+   oscillator:{type:"triangle"},
+   envelope:{attack:.02,release:.2}
+ }).toDestination();
+
+ const bassSynth=new Tone.MonoSynth({
+   oscillator:{type:"sine"},
+   envelope:{attack:.01,release:.15}
+ }).toDestination();
+
+ const kick=new Tone.MembraneSynth({
+   pitchDecay:.02,octaves:5,envelope:{attack:.001,decay:.18,sustain:0,release:.05}
+ }).toDestination();
+
+ const clap=new Tone.NoiseSynth({
+   noise:{type:"white"},
+   envelope:{attack:.001,decay:.09,sustain:0}
+ }).toDestination();
+
+ const hat=new Tone.MetalSynth({
+   frequency:220,octaves:1.5,envelope:{attack:.001,decay:.045,release:.02},
+   harmonicity:5.1,modulationIndex:32,resonance:3000
+ }).toDestination();
+
+ song.chords.forEach(c=>{
+   synth.triggerAttackRelease(c.notes.map(n=>midiToFreq(n)),c.dur*.9,c.t);
+ });
+ song.bass.forEach(n=>{
+   bassSynth.triggerAttackRelease(midiToFreq(n.m),n.dur*.8,n.t);
+ });
+ song.melody.forEach(n=>{
+   synth.triggerAttackRelease(midiToFreq(n.m),n.dur,n.t,0.75);
+ });
+
+ const beat=60/song.bpm, bar=beat*4;
+ if(song.beatHits && song.beatHits.length){
+   for(const h of song.beatHits){
+     if(h.note===36) kick.triggerAttackRelease("C1",0.08,h.t,h.vel/127);
+     else if(h.note===38) clap.triggerAttackRelease(0.07,h.t,h.vel/127);
+     else hat.triggerAttackRelease("C6",0.035,h.t,h.vel/127);
+   }
+ }else{
+   const pattern=drumPattern(song.drumStyle,bar,beat);
+   for(let t=0;t<song.total;t+=bar){
+     for(const h of pattern){
+       const when=t+h.time;
+       if(h.note===36) kick.triggerAttackRelease("C1",0.08,when,h.vel/127);
+       else if(h.note===38) clap.triggerAttackRelease(0.07,when,h.vel/127);
+       else hat.triggerAttackRelease("C6",0.035,when,h.vel/127);
+     }
+   }
+ }
+
+ Tone.getTransport().bpm.value=song.bpm;
+ Tone.getTransport().start("+0.05");
+
+ setTimeout(()=>{
+   Tone.getTransport().stop();
+   synth.dispose();bassSynth.dispose();kick.dispose();clap.dispose();hat.dispose();
+ },(song.total+1)*1000);
+}
+
+function midiToFreq(m){return 440*Math.pow(2,(m-69)/12)}
+
+function varLen(n){let b=n&127,a=[];while(n>>=7){b<<=8;b|=((n&127)|128)}while(true){a.push(b&255);if(b&128)b>>=8;else break}return a}
+function u16(n){return [(n>>8)&255,n&255]}function u32(n){return [(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255]}
+function trackBytes(events){
+ events.sort((a,b)=>a.t-b.t||a.order-b.order);let out=[],last=0;
+ for(const e of events){out.push(...varLen(Math.max(0,e.t-last)),...e.data);last=e.t}
+ out.push(0,255,47,0);return [77,84,114,107,...u32(out.length),...out]
+}
+function drumPattern(style, bar, beat){
+  // Times are measured in quarter-note beats within one 4/4 bar.
+  // Kick = 36, Snare/Clap = 38, Closed Hat = 42, Open Hat = 46, Perc = 37.
+  const P={
+    jersey:[
+      [0,36,105],[0.75,36,90],[1.5,38,105],[1.75,36,85],
+      [2,36,105],[2.5,38,100],[2.75,36,85],[3.5,36,100],
+      [3.75,38,95]
+    ],
+    philly:[
+      [0,36,105],[0.5,42,55],[1,38,105],[1.5,36,90],
+      [2,36,105],[2.75,38,100],[3,36,95],[3.5,42,60]
+    ],
+    trap:[
+      [0,36,110],[1,38,105],[2,36,105],[3,38,105],
+      [0,42,48],[0.5,42,40],[1,42,48],[1.5,42,40],
+      [2,42,48],[2.5,42,40],[3,42,48],[3.5,42,40]
+    ],
+    boom:[
+      [0,36,105],[1,38,100],[2,36,105],[2.75,36,75],[3,38,100],
+      [0.5,42,45],[1.5,42,45],[2.5,42,45],[3.5,42,45]
+    ],
+    rnb:[
+      [0,36,95],[1,38,85],[2,36,90],[3,38,85],
+      [0.5,42,35],[1.5,42,35],[2.5,42,35],[3.5,42,35]
+    ],
+    detroit:[
+      [0,36,105],[0.75,36,80],[1,38,100],[1.75,36,75],
+      [2,36,105],[2.5,36,75],[3,38,100],[3.5,36,80]
+    ],
+    afro:[
+      [0,36,100],[0.75,36,75],[1.5,38,90],[2,36,100],
+      [2.75,36,75],[3.5,38,90],[0.5,42,45],[1.5,42,45],
+      [2.5,42,45],[3.5,42,45]
+    ]
+  };
+  return (P[style]||P.rnb).map(x=>({time:x[0]*beat,note:x[1],vel:x[2]}));
+}
+
+function makeMidi(){
+ const PPQ=480, bpm=song.bpm, tracks=[];
+ function addNote(ev,t,m,d,v=90,ch=0){
+   ev.push(
+     {t:Math.round(t*PPQ),order:1,data:[0x90|ch,m,v]},
+     {t:Math.round((t+d)*PPQ),order:0,data:[0x80|ch,m,0]}
+   );
+ }
+ let ev=[{t:0,order:0,data:[255,81,3,(60000000/bpm>>16)&255,(60000000/bpm>>8)&255,(60000000/bpm)&255]}];
+ song.melody.forEach(n=>addNote(ev,n.t,n.m,n.dur,.85*127,0));
+ tracks.push(trackBytes(ev));
+
+ ev=[];
+ song.chords.forEach(c=>c.notes.forEach(n=>addNote(ev,c.t,n,c.dur*.9,55,1)));
+ tracks.push(trackBytes(ev));
+
+ ev=[];
+ song.bass.forEach(n=>addNote(ev,n.t,n.m,n.dur,85,2));
+ tracks.push(trackBytes(ev));
+
+ // Style-selected drum MIDI, optionally driven by the user's beatbox/rhythm.
+ ev=[];
+ const bar=4*60/song.bpm;
+ const beat=song.bpm?60/song.bpm:0.6;
+ if(song.beatHits && song.beatHits.length){
+   song.beatHits.forEach(h=>addNote(ev,h.t,h.note,h.dur,h.vel,9));
+ }else{
+   const pattern=drumPattern(song.drumStyle,bar,beat);
+   for(let t=0;t<song.total;t+=bar){
+     for(const hit of pattern){
+       addNote(ev,t+hit.time,hit.note,0.055,hit.vel,9);
+     }
+   }
+ }
+ tracks.push(trackBytes(ev));
+
+ let head=[77,84,104,100,0,1,0,4,0,480];
+ let bytes=[...head,...tracks.flat()];
+ let blob=new Blob([new Uint8Array(bytes)],{type:"audio/midi"});
+ let a=document.createElement("a");
+ a.href=URL.createObjectURL(blob);
+ a.download=`hum-to-beat-${song.key}-${song.bpm}bpm-${song.drumStyle}.mid`;
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
+function mapText(){return `Key: ${song.key} major\\nBPM: ${song.bpm}\\nStyle: ${song.style}\\n\\nChords:\\n${song.chords.map(c=>`${c.t.toFixed(2)}s: ${c.roman} ${c.quality}`).join("\\n")}\\n\\nMelody:\\n${song.melody.map(n=>`${n.t.toFixed(2)}s: ${midiName(n.m)} (${n.dur.toFixed(2)}s)`).join("\\n")}`}
+$("play").onclick=playSketch;$("midi").onclick=makeMidi;$("copy").onclick=async()=>{await navigator.clipboard.writeText(mapText());$("status").textContent="Song map copied."};
+</script>
+</body>
+</html>
